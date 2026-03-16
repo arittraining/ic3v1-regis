@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IC3 Level 1 Registration - RMUTL</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Kanit -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #FAFAF9; }
+        /* Custom Scrollbar for list */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Disable number input arrows */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // ==========================================
+        // ตั้งค่า Google Web App URL ที่นี่
+        // ==========================================
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzjeaduQsA5Z0rEwOtuwvHUX06-eMkKSqycpI-xdboVd62L6pVApO8W0vfTKSGIYNd5_Q/exec"; 
+
+        const MAX_TOTAL = 150;
+        const MAX_PER_SESSION = 30;
+        
+        // กำหนดเวลาปิดรับสมัคร (สามารถสมัครได้ทันทีจนถึงเวลานี้)
+        const CLOSE_DATE = new Date('2026-03-03T23:55:00+07:00').getTime();
+
+        const SESSIONS_DATA = [
+            { date: '4 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '5 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '6 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '9 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '10 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '11 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] },
+            { date: '12 มี.ค. 69', times: ['09.00 น.', '10.30 น.', '13.00 น.', '14.30 น.'] }
+        ];
+
+        // Icons SVG Components
+        const IconClock = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+        const IconUser = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
+        const IconCheck = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-16 h-16 mx-auto text-emerald-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+
+        function App() {
+            const [formData, setFormData] = React.useState({ firstName: '', lastName: '', studentId: '', sessionDate: '', sessionTime: '' });
+            const [systemStatus, setSystemStatus] = React.useState({ totalRegistered: 0, sessionCounts: {}, registrations: [] });
+            const [loading, setLoading] = React.useState(true);
+            const [submitting, setSubmitting] = React.useState(false);
+            const [alertMsg, setAlertMsg] = React.useState({ show: false, type: '', text: '' });
+            const [isSuccess, setIsSuccess] = React.useState(false);
+            const [showList, setShowList] = React.useState(false);
+            const [searchQuery, setSearchQuery] = React.useState("");
+
+            const now = new Date().getTime();
+            // ตรวจสอบเวลา (เปิดตลอดจนกว่าจะถึงเวลาปิด)
+            const isOpen = now <= CLOSE_DATE;
+            const isFullOverall = systemStatus.totalRegistered >= MAX_TOTAL;
+
+            // Mock Data State (Used if SCRIPT_URL is ".....")
+            const [mockDataStore, setMockDataStore] = React.useState({ total: 0, counts: {}, registeredIds: [], registrations: [] });
+
+            React.useEffect(() => {
+                fetchStatus();
+            }, []);
+
+            const fetchStatus = async () => {
+                setLoading(true);
+                if (SCRIPT_URL !== ".....") {
+                    try {
+                        const res = await fetch(SCRIPT_URL);
+                        const data = await res.json();
+                        setSystemStatus({ 
+                            totalRegistered: data.totalRegistered, 
+                            sessionCounts: data.sessionCounts,
+                            registrations: data.registrations || [] 
+                        });
+                    } catch (error) {
+                        console.error("Fetch Error:", error);
+                        showAlert("error", "ไม่สามารถเชื่อมต่อระบบหลังบ้านได้");
+                    }
+                } else {
+                    // MOCK MODE
+                    setSystemStatus({ 
+                        totalRegistered: mockDataStore.total, 
+                        sessionCounts: mockDataStore.counts,
+                        registrations: mockDataStore.registrations 
+                    });
+                }
+                setLoading(false);
+            };
+
+            const showAlert = (type, text) => {
+                setAlertMsg({ show: true, type, text });
+                setTimeout(() => setAlertMsg({ show: false, type: '', text: '' }), 5000);
+            };
+
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                if (name === 'studentId' && value.length > 13) return; // Limit length for standard student IDs
+                setFormData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleSessionSelect = (date, time) => {
+                setFormData(prev => ({ ...prev, sessionDate: date, sessionTime: time }));
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                
+                if (!isOpen) {
+                    showAlert("error", "หมดเวลาการรับสมัครแล้ว");
+                    return;
+                }
+                if (isFullOverall) {
+                    showAlert("error", "ขออภัย ที่นั่งรวมเต็มจำนวนแล้ว");
+                    return;
+                }
+                if (!formData.sessionDate || !formData.sessionTime) {
+                    showAlert("error", "กรุณาเลือกรอบสอบ");
+                    return;
+                }
+                if (formData.studentId.length < 9) {
+                    showAlert("error", "กรุณากรอกรหัสนักศึกษาให้ถูกต้อง");
+                    return;
+                }
+
+                setSubmitting(true);
+
+                if (SCRIPT_URL !== ".....") {
+                    // REAL SUBMISSION
+                    try {
+                        const res = await fetch(SCRIPT_URL, {
+                            method: 'POST',
+                            body: JSON.stringify(formData)
+                        });
+                        const result = await res.json();
+                        
+                        if (result.success) {
+                            setIsSuccess(true);
+                            fetchStatus();
+                        } else {
+                            showAlert("error", result.message);
+                        }
+                    } catch (error) {
+                        showAlert("error", "เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่");
+                    }
+                } else {
+                    // MOCK SUBMISSION (For Preview)
+                    setTimeout(() => {
+                        if (mockDataStore.registeredIds.includes(formData.studentId)) {
+                            showAlert("error", "รหัสนักศึกษานี้ได้ลงทะเบียนไปแล้ว");
+                        } else {
+                            const sessionKey = `${formData.sessionDate}_${formData.sessionTime}`;
+                            const currentSessionCount = mockDataStore.counts[sessionKey] || 0;
+                            
+                            if (currentSessionCount >= MAX_PER_SESSION) {
+                                showAlert("error", "รอบสอบนี้เต็มแล้ว โปรดเลือกรอบอื่น");
+                            } else {
+                                const newMockStore = {
+                                    total: mockDataStore.total + 1,
+                                    counts: { ...mockDataStore.counts, [sessionKey]: currentSessionCount + 1 },
+                                    registeredIds: [...mockDataStore.registeredIds, formData.studentId],
+                                    registrations: [...mockDataStore.registrations, { ...formData }]
+                                };
+                                setMockDataStore(newMockStore);
+                                setSystemStatus({ 
+                                    totalRegistered: newMockStore.total, 
+                                    sessionCounts: newMockStore.counts,
+                                    registrations: newMockStore.registrations
+                                });
+                                setIsSuccess(true);
+                            }
+                        }
+                        setSubmitting(false);
+                    }, 800);
+                    return; // exit early for mock
+                }
+                setSubmitting(false);
+            };
+
+            const getSessionCount = (date, time) => {
+                return systemStatus.sessionCounts[`${date}_${time}`] || 0;
+            };
+
+            if (isSuccess) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center p-4">
+                        <div className="bg-white p-8 rounded-3xl shadow-xl max-w-md w-full text-center border border-stone-100">
+                            <IconCheck />
+                            <h2 className="text-2xl font-bold text-stone-800 mb-2">ลงทะเบียนสำเร็จ!</h2>
+                            <p className="text-stone-500 mb-6">ระบบได้บันทึกข้อมูลการสอบของคุณเรียบร้อยแล้ว</p>
+                            <div className="bg-stone-50 rounded-2xl p-4 text-left mb-6 border border-stone-100">
+                                <p className="text-sm text-stone-500 mb-1">ข้อมูลผู้สมัคร</p>
+                                <p className="font-medium text-stone-800 mb-3">{formData.firstName} {formData.lastName} ({formData.studentId})</p>
+                                <p className="text-sm text-stone-500 mb-1">รอบสอบที่เลือก</p>
+                                <p className="font-medium text-teal-700">{formData.sessionDate} / {formData.sessionTime}</p>
+                            </div>
+                            <button 
+                                onClick={() => window.location.reload()}
+                                className="w-full bg-stone-800 text-white font-medium py-3 rounded-xl hover:bg-stone-900 transition-colors"
+                            >
+                                กลับสู่หน้าหลัก (โหลดหน้าใหม่)
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            const filteredRegistrations = systemStatus.registrations.filter(r => 
+                r.studentId.includes(searchQuery) || 
+                r.firstName.includes(searchQuery) || 
+                r.lastName.includes(searchQuery)
+            );
+
+            return (
+                <div className="min-h-screen pb-12">
+                    {/* Header */}
+                    <div className="bg-white border-b border-stone-200 sticky top-0 z-10">
+                        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+                            <div>
+                                <h1 className="text-xl font-bold text-stone-800">IC3 Level 1 Certification</h1>
+                                <p className="text-sm text-stone-500">สำหรับนักศึกษา มทร.เชียงใหม่</p>
+                            </div>
+                            
+                            <div className="flex items-center gap-3">
+                                <button 
+                                    type="button"
+                                    onClick={() => setShowList(true)}
+                                    className="text-sm bg-white border border-stone-200 text-stone-700 px-4 py-2 rounded-xl hover:bg-stone-50 transition shadow-sm font-medium flex items-center gap-2"
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                                    ตรวจสอบรายชื่อ
+                                </button>
+                                
+                                {/* Overall Progress */}
+                                <div className="bg-stone-50 border border-stone-100 px-4 py-2 rounded-2xl hidden sm:flex items-center gap-4 shadow-sm">
+                                    <div>
+                                        <p className="text-xs text-stone-500 font-medium">ที่นั่งรวมทั้งหมด</p>
+                                        <div className="flex items-baseline gap-1">
+                                            <span className="text-xl font-bold text-teal-600">{loading ? '-' : systemStatus.totalRegistered}</span>
+                                            <span className="text-sm text-stone-400">/ {MAX_TOTAL}</span>
+                                        </div>
+                                    </div>
+                                    <div className="w-24 h-2 bg-stone-200 rounded-full overflow-hidden">
+                                        <div 
+                                            className="h-full bg-teal-500 rounded-full transition-all duration-500"
+                                            style={{ width: `${Math.min((systemStatus.totalRegistered / MAX_TOTAL) * 100, 100)}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Registration List Modal */}
+                    {showList && (
+                        <div className="fixed inset-0 bg-stone-900/50 z-50 flex items-center justify-center p-4">
+                            <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+                                <div className="p-6 border-b border-stone-100 flex justify-between items-center bg-stone-50">
+                                    <div className="flex items-center gap-3">
+                                        <div className="bg-teal-100 p-2 rounded-xl text-teal-700">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                                        </div>
+                                        <div>
+                                            <h2 className="text-lg font-bold text-stone-800">รายชื่อผู้ลงทะเบียนทั้งหมด</h2>
+                                            <p className="text-xs text-stone-500">สามารถค้นหาชื่อหรือรหัสนักศึกษาได้</p>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setShowList(false)} className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200 bg-white rounded-full shadow-sm transition-colors">
+                                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                                <div className="p-4 border-b border-stone-100 bg-white">
+                                    <input 
+                                        type="text" 
+                                        placeholder="ค้นหา..." 
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all text-sm"
+                                    />
+                                </div>
+                                <div className="p-0 overflow-y-auto custom-scrollbar flex-grow bg-white">
+                                    {loading ? (
+                                        <div className="text-center py-12 text-stone-400">กำลังโหลดข้อมูล...</div>
+                                    ) : filteredRegistrations.length === 0 ? (
+                                        <div className="text-center py-12 text-stone-400">ไม่พบข้อมูลรายชื่อผู้ลงทะเบียน หรือไม่พบชื่อที่ค้นหา</div>
+                                    ) : (
+                                        <table className="w-full text-left text-sm whitespace-nowrap">
+                                            <thead className="text-stone-500 bg-stone-50 sticky top-0 border-b border-stone-100">
+                                                <tr>
+                                                    <th className="py-3 px-6 font-medium">ลำดับ</th>
+                                                    <th className="py-3 px-6 font-medium">รหัสนักศึกษา</th>
+                                                    <th className="py-3 px-6 font-medium">ชื่อ - นามสกุล</th>
+                                                    <th className="py-3 px-6 font-medium">วันที่สอบ</th>
+                                                    <th className="py-3 px-6 font-medium">เวลาสอบ</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-stone-100">
+                                                {filteredRegistrations.map((reg, idx) => (
+                                                    <tr key={idx} className="hover:bg-teal-50/50 transition-colors">
+                                                        <td className="py-3 px-6 text-stone-400">{idx + 1}</td>
+                                                        <td className="py-3 px-6 font-medium text-stone-800">{reg.studentId}</td>
+                                                        <td className="py-3 px-6 text-stone-600">{reg.firstName} {reg.lastName}</td>
+                                                        <td className="py-3 px-6 text-teal-700 font-medium">{reg.sessionDate}</td>
+                                                        <td className="py-3 px-6 text-teal-700 font-medium">{reg.sessionTime}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                        
+                        {/* Status Alert */}
+                        {isOpen && !isFullOverall && (
+                            <div className="bg-sky-50 border border-sky-200 text-sky-800 px-4 py-4 rounded-2xl mb-8 flex items-center shadow-sm">
+                                <IconClock />
+                                <span className="ml-2 font-medium">เปิดรับสมัครจนถึงวันที่ 3 มี.ค. 69 (เวลา 23:55 น.) หรือจนกว่าที่นั่งจะเต็ม</span>
+                            </div>
+                        )}
+                        {!isOpen && !isFullOverall && (
+                            <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-4 rounded-2xl mb-8 flex items-center shadow-sm">
+                                <IconClock />
+                                <span className="ml-2 font-medium">หมดเวลาการรับสมัคร (ปิดระบบเมื่อ 3 มี.ค. 69 เวลา 23:55 น.)</span>
+                            </div>
+                        )}
+                        {isFullOverall && (
+                            <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-4 rounded-2xl mb-8 flex items-center shadow-sm">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 inline mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                                <span className="font-medium">ขออภัย ที่นั่งสอบรวมเต็มจำนวนแล้ว (150 ที่นั่ง)</span>
+                            </div>
+                        )}
+
+                        {alertMsg.show && (
+                            <div className={`px-4 py-3 rounded-xl mb-6 text-sm font-medium animate-pulse ${alertMsg.type === 'error' ? 'bg-rose-100 text-rose-700' : 'bg-teal-100 text-teal-700'}`}>
+                                {alertMsg.text}
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                            
+                            {/* Left Col: User Info Form */}
+                            <div className="lg:col-span-5 space-y-6">
+                                <div className="bg-white p-6 rounded-3xl shadow-sm border border-stone-100">
+                                    <div className="flex items-center gap-2 mb-6">
+                                        <div className="bg-teal-100 p-2 rounded-xl text-teal-700"><IconUser /></div>
+                                        <h2 className="text-lg font-bold text-stone-800">ข้อมูลผู้สมัคร</h2>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-stone-600 mb-1">รหัสนักศึกษา</label>
+                                            <input 
+                                                type="number" 
+                                                name="studentId" 
+                                                required 
+                                                placeholder="เช่น 6xxxxxxxxxx"
+                                                value={formData.studentId} 
+                                                onChange={handleInputChange}
+                                                disabled={!isOpen || isFullOverall}
+                                                className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all disabled:bg-stone-50 disabled:text-stone-400"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-stone-600 mb-1">ชื่อจริง</label>
+                                            <input 
+                                                type="text" 
+                                                name="firstName" 
+                                                required 
+                                                value={formData.firstName} 
+                                                onChange={handleInputChange}
+                                                disabled={!isOpen || isFullOverall}
+                                                className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all disabled:bg-stone-50 disabled:text-stone-400"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-stone-600 mb-1">นามสกุล</label>
+                                            <input 
+                                                type="text" 
+                                                name="lastName" 
+                                                required 
+                                                value={formData.lastName} 
+                                                onChange={handleInputChange}
+                                                disabled={!isOpen || isFullOverall}
+                                                className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all disabled:bg-stone-50 disabled:text-stone-400"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <button 
+                                        type="submit" 
+                                        disabled={!isOpen || isFullOverall || submitting || loading || !formData.sessionDate}
+                                        className="w-full mt-8 bg-teal-600 hover:bg-teal-700 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-medium py-3.5 rounded-xl shadow-md hover:shadow-lg transition-all flex justify-center items-center"
+                                    >
+                                        {submitting ? (
+                                            <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                        ) : 'ยืนยันการลงทะเบียน'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Right Col: Sessions List */}
+                            <div className="lg:col-span-7">
+                                <div className="bg-white p-6 rounded-3xl shadow-sm border border-stone-100 h-full max-h-[800px] flex flex-col">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="flex items-center gap-2">
+                                            <div className="bg-amber-100 p-2 rounded-xl text-amber-700"><IconClock /></div>
+                                            <h2 className="text-lg font-bold text-stone-800">เลือกรอบสอบ</h2>
+                                        </div>
+                                        <span className="text-sm bg-stone-100 text-stone-600 px-3 py-1 rounded-full">รอบละ {MAX_PER_SESSION} ที่นั่ง</span>
+                                    </div>
+                                    
+                                    {formData.sessionDate && (
+                                        <div className="mb-4 bg-teal-50 border border-teal-100 text-teal-800 p-3 rounded-xl text-sm flex justify-between items-center animate-pulse">
+                                            <span>คุณเลือกรอบ: <b>{formData.sessionDate} / {formData.sessionTime}</b></span>
+                                            <button type="button" onClick={() => setFormData(prev => ({...prev, sessionDate:'', sessionTime:''}))} className="text-teal-600 hover:text-teal-900 underline text-xs">ยกเลิก</button>
+                                        </div>
+                                    )}
+
+                                    <div className="overflow-y-auto custom-scrollbar pr-2 space-y-6 pb-4 flex-grow">
+                                        {loading ? (
+                                            <div className="text-center py-12 text-stone-400 flex flex-col items-center">
+                                                 <svg className="animate-spin h-8 w-8 text-stone-300 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                                กำลังโหลดข้อมูลที่นั่ง...
+                                            </div>
+                                        ) : (
+                                            SESSIONS_DATA.map((day, dIdx) => (
+                                                <div key={dIdx} className="bg-stone-50 p-4 rounded-2xl border border-stone-100">
+                                                    <h3 className="font-semibold text-stone-800 mb-3 flex items-center gap-2">
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
+                                                        {day.date}
+                                                    </h3>
+                                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                                        {day.times.map((time, tIdx) => {
+                                                            const count = getSessionCount(day.date, time);
+                                                            const isFull = count >= MAX_PER_SESSION;
+                                                            const isSelected = formData.sessionDate === day.date && formData.sessionTime === time;
+                                                            
+                                                            return (
+                                                                <button
+                                                                    key={tIdx}
+                                                                    type="button"
+                                                                    disabled={isFull || !isOpen || isFullOverall}
+                                                                    onClick={() => handleSessionSelect(day.date, time)}
+                                                                    className={`relative p-3 rounded-xl border text-left transition-all flex flex-col items-center justify-center gap-1
+                                                                        ${isSelected 
+                                                                            ? 'bg-teal-600 border-teal-600 text-white shadow-md transform scale-105' 
+                                                                            : isFull 
+                                                                                ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-60' 
+                                                                                : 'bg-white border-stone-200 text-stone-700 hover:border-teal-400 hover:shadow-sm cursor-pointer'
+                                                                        }
+                                                                    `}
+                                                                >
+                                                                    <span className="font-medium text-sm">{time}</span>
+                                                                    <span className={`text-xs px-2 py-0.5 rounded-full ${isSelected ? 'bg-teal-500 text-white' : isFull ? 'bg-rose-100 text-rose-600' : 'bg-stone-100 text-stone-500'}`}>
+                                                                        {count}/{MAX_PER_SESSION}
+                                                                    </span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
